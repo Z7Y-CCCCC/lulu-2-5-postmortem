@@ -23,9 +23,9 @@ internal sealed partial class PetRig : IPetRenderer
 
     internal SpriteGraphEngine? SpriteEngine => spriteEngine;
 
-    public PetRig(SpriteBank sprites) : this(sprites.Canonical)
+    public PetRig(SpriteBank sprites, bool discoverExternal = true) : this(sprites.Canonical)
     {
-        spriteEngine = new SpriteGraphEngine(sprites.Frames, discoverExternal: true, mistFrames: sprites.MistFrames);
+        spriteEngine = new SpriteGraphEngine(sprites.Frames, discoverExternal, mistFrames: sprites.MistFrames);
         closedEyeSource = sprites.Frames.GetValueOrDefault("idle-2");
     }
 

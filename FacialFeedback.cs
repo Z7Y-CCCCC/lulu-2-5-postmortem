@@ -9,7 +9,7 @@ internal enum FacialExpression { None, Happy, Surprised, Shy, Sleepy }
 
 internal readonly record struct SpriteFramePlacement(Bitmap Source, float AnchorX, float AnchorY,
     float TargetX, float TargetY, bool Flipped, float ScaleY, float Angle, bool Original,
-    float Shear = 0f, string? FrameKey = null);
+    float Shear = 0f, string? FrameKey = null, PaintedBlink? Eyelids = null);
 
 /// <summary>Independent, bounded face weights. The body animation keeps its original clock.</summary>
 internal readonly record struct FacialFeedback(float Happy, float Surprised, float Shy, float Sleepy, float CueMotion)
@@ -151,7 +151,7 @@ internal static class FacialFeedbackLayer
                 g.TranslateTransform(-step.AnchorX, -step.AnchorY);
                 if (Landmarks(step.FrameKey, mist) is { } p)
                 {
-                    DrawPaintedFace(g, p, SampleSkin(step.Source, p.Mouth), face, closedEyeSource);
+                    DrawPaintedFace(g, p, SampleSkin(step.Source, p.Mouth), face, closedEyeSource, step.Eyelids, pose.Rig.Blink);
                     DrawCue(g, new((p.Left.X + p.Right.X) / 2, (p.Left.Y + p.Right.Y) / 2), face, step.Flipped);
                 }
                 else
@@ -193,11 +193,14 @@ internal static class FacialFeedbackLayer
         return Color.FromArgb(r / count, g / count, b / count);
     }
 
-    private static void DrawPaintedFace(Graphics g, FacePoints p, Color skin, FacialFeedback face, Bitmap? closedEyeSource)
+    private static void DrawPaintedFace(Graphics g, FacePoints p, Color skin, FacialFeedback face, Bitmap? closedEyeSource,
+        PaintedBlink? eyelids, float baseClosure)
     {
         float joy = face.Happy, shock = face.Surprised, shy = face.Shy, doze = face.Sleepy;
         float closure = Math.Clamp(joy + doze * .96f, 0f, 1f);
-        if (!p.Closed && closure > .025f && closedEyeSource is not null)
+        if (!p.Closed && closure > .025f && eyelids is not null)
+            eyelids.Draw(g, Math.Max(baseClosure, closure));
+        else if (!p.Closed && closure > .025f && closedEyeSource is not null)
         {
             // Transfer only the original painted eyelid and surrounding skin from Lulu's own
             // closed-eye cel. No flat blocks, replacement pupils, or synthetic face colors.

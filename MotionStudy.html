@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lulu · 动作试镜</title>
+<style>
+:root{color-scheme:light;--ink:#352e2c;--paper:#f6f1e9;--rose:#8e3e51;--line:#d9cfc3}*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "Microsoft YaHei UI",system-ui,sans-serif}main{max-width:900px;margin:auto;padding:clamp(18px,4vw,44px)}
+header,p,figure{margin:0} header small,figcaption small,.mono{font:600 11px/1.2 Consolas,monospace;letter-spacing:.12em}header small{color:var(--rose)}h1{font:600 clamp(30px,5vw,48px)/1.2 "Songti SC",SimSun,serif;margin:.25em 0}.bar,.play{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.bar{justify-content:space-between;margin:20px 0 12px}button,select{font:inherit;color:inherit;background:#fffaf5;border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #a94762;outline-offset:2px}
+#stages{display:flex;gap:10px}figure{flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:repeating-linear-gradient(0deg,#eee7dc 0px,#eee7dc 1px,transparent 1px,transparent 30px),#fcfaf6}figcaption{display:flex;justify-content:space-between;align-items:center;padding:12px 15px}figcaption b{font-weight:650}figcaption small{color:#756961}
+canvas{display:block;margin:auto;width:min(100%,300px);aspect-ratio:272/352;height:auto}.play{margin:12px 0 8px}.play input[type=range]{min-width:110px;flex:1;accent-color:var(--rose)}output{font:14px Consolas,monospace;white-space:nowrap}#tip{color:#675b55;font-size:14px;min-height:1.5em}footer{margin-top:20px;border-top:1px solid var(--line);padding-top:10px;color:#756961;font-size:12px}
+@media(max-width:480px){main{padding:14px}.bar{align-items:flex-start}button,select{padding:6px 8px}figcaption{padding:8px}figcaption small{display:none}}
+</style>
+<main><header><small>LULU　/　MOTION STUDY</small><h1>动作试镜</h1><p>同一套原画、同一时间轴。拖动进度条，可以停在动作最容易露馅的那一帧。</p></header>
+<div class="bar"><div role="group" aria-label="动作"><button data-shot="relay">连续切动作</button> <button data-shot="wave">挥手</button> <button data-shot="stretch">伸懒腰</button> <button data-shot="bow">鞠躬</button> <button data-shot="blink">眨眼</button></div>
+<label>穿搭 <select id="theme"><option value="rose">玫瑰原装</option><option value="mist">雾蓝学院</option><option value="laurel">月桂茶会</option></select></label></div>
+<div id="stages"><figure id="older" hidden><figcaption><b>2.5 原版</b><small>BEFORE</small></figcaption><canvas id="a" width="272" height="352"></canvas></figure>
+<figure><figcaption><b id="current">当前构建</b><small>LIVE RENDER · 30 FPS</small></figcaption><canvas id="b" width="272" height="352"></canvas></figure></div>
+<div class="play"><button id="play" type="button">暂停</button><label>速度 <select id="speed"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select></label><input aria-label="当前帧" id="seek" type="range" min="0" value="0" step="1"><output id="stamp"></output><label><input id="detail" type="checkbox">脸部放大</label></div>
+<p id="tip" aria-live="polite"></p><footer>离线查看 · 左右方向键逐帧 · 空格播放 / 暂停。浅色横线用于对照脚底位置，不是桌宠背景。</footer></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), W=272,H=352,cols=8,fps=30,
+shots={relay:[115,'挥手到 0.53 秒切伸展，1.93 秒再切鞠躬。逐帧看手有没有弹回起点。'],wave:[45,'先看前臂抬起，再看手腕摆动和回落。'],stretch:[70,'先看肩和肘的起手，再看袖口、手腕在回落时有没有突然换位。'],bow:[50,'看鞋底与横线，再沿腰线向上看头和肩的前屈。'],blink:[31,'打开脸部放大，或对照整身：眨眼时不应连手和裙摆都换一个位置。']};
+let shot='relay',frame=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,nowImage=null,oldImage=null,epoch=0,previousTime=0,carry=0;
+function toggle(v){playing=v;previousTime=carry=0;el('play').textContent=v?'暂停':'播放';}
+function draw(id,img){const ctx=el(id).getContext('2d');ctx.clearRect(0,0,W,H);if(!img)return;
+let sx=frame%cols*W,sy=Math.floor(frame/cols)*H; if(el('detail').checked){ctx.drawImage(img,sx+68,sy+34,136,176,0,0,W,H);}else{ctx.drawImage(img,sx,sy,W,H,0,0,W,H);ctx.fillStyle='#805e4733';ctx.fillRect(14,341,W-28,1);}}
+function paint(){draw('b',nowImage);if(oldImage)draw('a',oldImage);el('seek').value=frame;el('stamp').textContent=(frame/fps).toFixed(2)+' s · '+(frame+1)+'/'+shots[shot][0];}
+function picture(url){return new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=url;});}
+async function load(){const token=++epoch,path=el('theme').value+'-'+shot+'.png';frame=0;carry=previousTime=0;nowImage=oldImage=null;el('older').hidden=true;el('current').textContent='当前构建';el('tip').textContent='正在载入实绘帧…';
+document.querySelectorAll('[data-shot]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.shot===shot)));el('seek').max=shots[shot][0]-1;paint();
+const [n,o]=await Promise.all([picture(path).catch(()=>null),picture('before/'+path).catch(()=>null)]);if(token!==epoch)return;
+if(!n){el('tip').textContent='缺少动作图集。请把页面和同目录的 PNG 一起打开。';return;}
+nowImage=n;oldImage=o;el('older').hidden=!o;el('current').textContent=o?'本次改版':'当前构建';el('tip').textContent=shots[shot][1];paint();}
+function tick(t){if(playing&&nowImage&&!document.hidden){if(previousTime)carry+=Math.min(120,t-previousTime)*Number(el('speed').value)*fps/1000;let n=Math.floor(carry);if(n){carry-=n;frame=(frame+n)%shots[shot][0];paint();}previousTime=t;}else previousTime=0;requestAnimationFrame(tick);}
+document.querySelectorAll('[data-shot]').forEach(b=>b.onclick=()=>{shot=b.dataset.shot;el('detail').checked=shot==='blink';load();});el('theme').onchange=load;el('detail').onchange=paint;
+el('play').onclick=()=>toggle(!playing);el('seek').oninput=()=>{toggle(false);frame=+el('seek').value;paint();};
+document.onkeydown=e=>{if(e.target.matches('select,input,button')||e.altKey||e.ctrlKey||e.metaKey)return;if(e.code==='Space'){e.preventDefault();toggle(!playing);}else if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();toggle(false);frame=Math.max(0,Math.min(shots[shot][0]-1,frame+(e.key==='ArrowRight'?1:-1)));paint();}};
+toggle(playing);load();requestAnimationFrame(tick);
+</script></html>

@@ -21,7 +21,8 @@ internal static class Program
         var smoke = args.Length == 2 && args[0] == "--smoke-test" ? args[1] : null;
         var exportTemplate = args.Length == 2 && args[0] == "--export-vpet-template" ? args[1] : null;
         var exportMistTemplate = args.Length == 2 && args[0] == "--export-vpet-template-mist" ? args[1] : null;
-        if (!first && smoke is null && exportTemplate is null && exportMistTemplate is null)
+        var study = args.Length == 2 && args[0] == "--motion-study" ? args[1] : null;
+        if (!first && smoke is null && study is null && exportTemplate is null && exportMistTemplate is null)
         {
             MessageBox.Show(PetName + "已经在运行。可从任务栏通知区域找回。", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
@@ -30,6 +31,11 @@ internal static class Program
         {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             using var sprites = new SpriteBank();
+            if (study is not null)
+            {
+                MotionStudy.Export(study, sprites);
+                return;
+            }
             if (exportTemplate is not null)
             {
                 using var engine = new SpriteGraphEngine(sprites.Frames, discoverExternal: false, mistFrames: sprites.MistFrames);
@@ -54,6 +60,7 @@ internal static class Program
         {
             Environment.ExitCode = 1;
             if (smoke is not null) File.WriteAllText(smoke + ".error.txt", error.ToString());
+            else if (study is not null) Console.Error.WriteLine(error);
             else MessageBox.Show(PetName + "没能启动或需要重新启动。\n\n" + error.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }

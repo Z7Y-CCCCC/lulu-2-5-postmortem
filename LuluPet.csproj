@@ -8,10 +8,11 @@
     <AssemblyName>LuluPet</AssemblyName>
     <RootNamespace>LuluPet</RootNamespace>
     <ApplicationIcon Condition="Exists('Sprites/pet.ico')">Sprites/pet.ico</ApplicationIcon>
-    <Version>2.5.0</Version>
+    <Version>2.6.0</Version>
     <Product>Lulu 桌宠</Product>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="MotionStudy.html" LogicalName="LuluPet.MotionStudy.html" />
     <EmbeddedResource Include="Sprites\*.png" />
     <EmbeddedResource Include="Sprites\pet.ico" Condition="Exists('Sprites/pet.ico')" />
     <EmbeddedResource Include="SpritesMist\*.png" />

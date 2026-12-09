@@ -200,13 +200,16 @@ internal static class SmokeTest
                 "VPet engine hot-reloads external Packs/ folders and renders selected external pack");
             Directory.Delete(packTestRoot, true);
         }
+        CheckStandingArt(sprites, Check);
         using var pet = new PetWindow(sprites, new PetPreferences { Calm = false, Follow = true, Roam = true, ScreenX = .73 },
             persist: false, runLiveAnimation: false);
         IntPtr foreground = GetForegroundWindow();
         pet.ShowPet(animate: false);
         Application.DoEvents();
         Check(pet.Visible && IsWindowVisible(pet.Handle) && pet.SurfaceSize >= 184, "Real per-pixel layered window starts");
-        Check(foreground == GetForegroundWindow(), "Showing the pet does not steal foreground focus");
+        var afterShow = GetForegroundWindow();
+        if (foreground != afterShow) throw new InvalidOperationException($"Foreground changed while showing: {Name(foreground)} → {Name(afterShow)}; pet={Name(pet.Handle)}");
+        Check(true, "Showing the pet does not steal foreground focus");
         using var snapshot = pet.Snapshot();
         int width = snapshot.Width;
         var solid = FindSolid(snapshot);
@@ -576,6 +579,87 @@ internal static class SmokeTest
         var trace=CreatePreview(pet,demo,far);
         pet.ToggleVisibility();
         File.WriteAllText(output, JsonSerializer.Serialize(new { ok = true, checks, trace }, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // Compare the actual renderer output, not just the model's ankle and wrist coordinates.
+    private static void CheckStandingArt(SpriteBank sprites, Action<bool, string> check)
+    {
+        using var rig = new PetRig(sprites, discoverExternal: false);
+        using var image = new Bitmap(384, 384, PixelFormat.Format32bppPArgb);
+        using var graphics = Graphics.FromImage(image);
+        var boots = Rectangle.FromLTRB(143, 273, 246, 348);
+        var body = Rectangle.FromLTRB(118, 54, 257, 258);
+        var full = new Rectangle(0, 0, image.Width, image.Height);
+        var eyes = Rectangle.FromLTRB(176, 95, 225, 122);
+
+        int[] Pixels(Rectangle box)
+        {
+            var pixels = new int[box.Width * box.Height];
+            var bits = image.LockBits(box, ImageLockMode.ReadOnly, PixelFormat.Format32bppPArgb);
+            try
+            {
+                for (int row = 0; row < box.Height; row++)
+                    Marshal.Copy(bits.Scan0 + row * bits.Stride, pixels, row * box.Width, box.Width);
+            }
+            finally { image.UnlockBits(bits); }
+            return pixels;
+        }
+
+        foreach (var outfit in new[] { Outfit.Rose, Outfit.Mist })
+        {
+            void Draw(Pose pose)
+            {
+                graphics.Clear(Color.Transparent);
+                rig.Render(graphics, pose, outfit, 1);
+                graphics.Flush();
+            }
+
+            var scene = new Scene(new Rectangle(0, 0, 1600, 900), 1);
+            var motion = new PetMotion(new Random(7)) { Roam = false, Follow = false };
+            motion.Place(scene);
+            var neutral = motion.GetPose();
+            Draw(neutral);
+            var planted = Pixels(boots);
+            check(rig.SpriteEngine?.LastFramePlacement?.Eyelids is not null && planted.Count(p => (uint)p >> 24 > 180) > 300,
+                $"{outfit.Name}: original standing art and opaque boots are present");
+            int[] open = Pixels(full);
+            Draw(neutral with { Rig = neutral.Rig with { Blink = .5f } });
+            int[] half = Pixels(full);
+            Draw(neutral with { Rig = neutral.Rig with { Blink = 1f } });
+            int[] closed = Pixels(full);
+            bool confined = true;
+            int halfChange = 0, finalChange = 0;
+            for (int i = 0; i < open.Length; i++)
+            {
+                if (open[i] != half[i]) halfChange++;
+                if (half[i] != closed[i]) finalChange++;
+                if ((open[i] != half[i] || half[i] != closed[i]) && !eyes.Contains(i % 384, i / 384)) confined = false;
+            }
+            check(confined && halfChange > 32 && finalChange > 32, $"{outfit.Name}: half and full blink only change the actual eye painting");
+
+            motion.Wave();
+            bool fixedBoots = true, continuous = true;
+            for (int i = 0; i < 115; i++)
+            {
+                if (i == 16 || i == 58)
+                {
+                    Draw(motion.GetPose());
+                    var visible = Pixels(body);
+                    motion.Act(i == 16 ? ActionState.Stretch : ActionState.Bow);
+                    Draw(motion.GetPose());
+                    continuous &= visible.AsSpan().SequenceEqual(Pixels(body));
+                }
+                if (i % 4 == 0 || i == 58)
+                {
+                    Draw(motion.GetPose());
+                    fixedBoots &= planted.AsSpan().SequenceEqual(Pixels(boots));
+                }
+                for (int tick = 0; tick < 2; tick++)
+                    motion.Tick(1d / 60, scene, new Point(9999, 9999), false, false);
+            }
+            check(continuous, $"{outfit.Name}: interrupting wave and stretch retains the displayed body on the switch frame");
+            check(fixedBoots, $"{outfit.Name}: visible lower legs and shoes remain pixel-registered throughout the standing relay");
+        }
     }
 
     private static void VerifyLulu25(PetWindow pet, string output, List<string> checks, Point far)

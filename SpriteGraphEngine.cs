@@ -17,6 +17,7 @@ internal sealed class SpriteGraphEngine : IDisposable
     private const string StandingReachKey = "standing-reach";
     private readonly Bitmap? roseReach;
     private readonly Bitmap? mistReach;
+    private readonly StandingDoll? roseDoll, mistDoll;
     private readonly List<VPetPack> externalPacks = [];
     private readonly VPetSequencer sequencer = new();
     private readonly VPetSequencer previewSequencer = new();
@@ -53,8 +54,11 @@ internal sealed class SpriteGraphEngine : IDisposable
     {
         roseFrames = frames;
         this.mistFrames = mistFrames;
-        roseReach = BuildStandingReach(frames, mist: false);
-        mistReach = mistFrames is null ? null : BuildStandingReach(mistFrames, mist: true);
+        roseDoll = StandingDoll.Create(frames, mist: false);
+        mistDoll = StandingDoll.Create(mistFrames, mist: true);
+        // The old cel path is only a compatibility fallback for incomplete local packs.
+        roseReach = roseDoll is null ? BuildStandingReach(frames, mist: false) : null;
+        mistReach = mistDoll is null && mistFrames is not null ? BuildStandingReach(mistFrames, mist: true) : null;
         builtinPack = VPetPackLoader.BuildBuiltinPack(frames);
         if (mistFrames is { Count: >= 20 })
             builtinMistPack = VPetPackLoader.BuildBuiltinMistPack(mistFrames);
@@ -121,6 +125,23 @@ internal sealed class SpriteGraphEngine : IDisposable
         // Wardrobe/companion portraits can paint during a live render. Their
         // idle samples must not touch the live action phase or gaze hysteresis.
         var sample = (forceBuiltin ? previewSequencer : sequencer).Evaluate(primary, fallback, pose);
+        bool paintedMist = ReferenceEquals(sample.SourcePack, builtinMistPack);
+        if (primary.IsBuiltin && sample.SourcePack.IsBuiltin && StandingDoll.Supports(pose.Frame) &&
+            (paintedMist ? mistDoll : roseDoll) is { } doll)
+        {
+            var placement = doll.Draw(g, pose, factor);
+            var effectState = g.Save();
+            try
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.ScaleTransform(factor, factor);
+                var ball = pose.Frame is "nod" or "bow" or "stretch"
+                    ? DrawLocalActionEffects(g, pose, paintedMist) : DrawSpriteEffects(g, pose);
+                if (!forceBuiltin) { LastRenderedBall = ball; LastFramePlacement = placement; }
+            }
+            finally { g.Restore(effectState); }
+            return;
+        }
         var current = sample.Frame.Image;
         string? frameKey = sample.Frame.Label;
         bool flip = sample.Flip;
@@ -539,6 +560,8 @@ internal sealed class SpriteGraphEngine : IDisposable
         foreach (var pack in externalPacks)
             pack.Dispose();
         externalPacks.Clear();
+        roseDoll?.Dispose();
+        mistDoll?.Dispose();
         roseReach?.Dispose();
         mistReach?.Dispose();
         builtinMistPack?.Dispose();

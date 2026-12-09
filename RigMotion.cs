@@ -8,7 +8,7 @@ internal readonly record struct RigPose(
     float StepL = -1, float StepR = -1, float LiftL = 0, float LiftR = 0,
     float Hair = 0, float Skirt = 0, float Blink = 0, float Blush = 0,
     float KneeL = -1, float KneeR = -1, float FootL = 0, float FootR = 0,
-    float TorsoFold = 0)
+    float TorsoFold = 0, float WristL = 0, float WristR = 0)
 {
     public static RigPose Neutral => new(HipX: 2, LeftArm: -6, RightArm: 6, LeftBend: 40, RightBend: -40, StepL: -1, StepR: -1, KneeL: -1, KneeR: -1);
     public static RigPose Blend(RigPose a, RigPose b, float t, float eye) => new(
@@ -17,7 +17,7 @@ internal readonly record struct RigPose(
         L(a.StepL, b.StepL, t), L(a.StepR, b.StepR, t), L(a.LiftL, b.LiftL, t), L(a.LiftR, b.LiftR, t),
         L(a.Hair, b.Hair, t), L(a.Skirt, b.Skirt, t), L(a.Blink, b.Blink, eye), L(a.Blush, b.Blush, t),
         L(a.KneeL, b.KneeL, t), L(a.KneeR, b.KneeR, t), L(a.FootL, b.FootL, t), L(a.FootR, b.FootR, t),
-        L(a.TorsoFold, b.TorsoFold, t));
+        L(a.TorsoFold, b.TorsoFold, t), L(a.WristL, b.WristL, t), L(a.WristR, b.WristR, t));
     private static float L(float a, float b, float t) => a + (b - a) * t;
 }
 
@@ -51,8 +51,11 @@ internal static class RigMotion
         float frontArm = (26f - s * 22f) * stride, frontBend = (64f + s * 14f) * stride;
         float nod = action == ActionState.Nod
             ? Gesture(time, .09, .26, .32, .50) + .67f * Gesture(time, .52, .67, .73, .99) : 0;
-        float stretch = action == ActionState.Stretch ? Gesture(time, .15, .69, 1.29, 1.96) : 0;
-        float stretchRight = action == ActionState.Stretch ? Gesture(time, .22, .76, 1.18, 1.97) : 0;
+        float wave = action == ActionState.Wave ? Gesture(time, -.03, .21, .77, 1.18) : 0;
+        float waveFore = action == ActionState.Wave ? Gesture(time, .015, .34, .77, 1.12) : 0;
+        float wristBeat = action == ActionState.Wave ? Gesture(time, .28, .44, .76, .99) * Sin((time-.40)*17) : 0;
+        float stretch = action == ActionState.Stretch ? Gesture(time, .12, .77, 1.21, 1.99) : 0;
+        float stretchRight = action == ActionState.Stretch ? Gesture(time, .23, .89, 1.31, 2.04) : 0;
         float bow = action == ActionState.Bow ? Gesture(time, .09, .50, .75, 1.30) : 0;
         p = action switch
         {
@@ -173,13 +176,14 @@ internal static class RigMotion
             },
             ActionState.Wave => p with
             {
-                Tilt = -5,
-                Lean = -2,
-                LeftArm = -8,
-                LeftBend = 34,
-                RightArm = 86 + 12 * Sin(time * 13),
-                RightBend = 72 + 16 * Sin(time * 13 + .4),
-                Hair = -3
+                Tilt = p.Tilt - 6.5f * waveFore,
+                Lean = -1.8f * wave,
+                LeftArm = -6 - 3 * wave,
+                LeftBend = 40 - 6 * waveFore,
+                RightArm = 6 + 79 * wave + 2.5f * wristBeat,
+                RightBend = -40 + 123 * waveFore + 8 * wristBeat,
+                WristR = 16 * wristBeat - 4 * waveFore,
+                Hair = p.Hair - 3.2f * waveFore
             },
             ActionState.Pet => p with
             {
@@ -228,15 +232,16 @@ internal static class RigMotion
                 Tilt = p.Tilt * .20f - 2 * (stretch - stretchRight),
                 HipX = 2,
                 Lean = 0,
-                LeftArm = -6 - 105 * stretch,
-                RightArm = 6 + 108 * stretchRight,
-                // Elbows soften before the upper arms cross horizontal and
-                // curl inward at the top. Avoid holding the character in a T-pose.
-                LeftBend = 40 - 105 * Smooth(stretch * 1.75),
-                RightBend = -40 + 103 * Smooth(stretchRight * 1.75),
+                LeftArm = -6 - 152 * stretch,
+                RightArm = 6 + 146 * stretchRight,
+                // Gather at the elbow before the shoulder opens; the second hand follows
+                // a beat later. Both limbs settle by their own route, without a T-shaped hold.
+                LeftBend = 40 - 105 * Gesture(time,.045,.51,1.16,1.89) + 34 * Gesture(time,.5,.84,1.23,1.57),
+                RightBend = -40 + 103 * Gesture(time,.13,.62,1.25,1.96) - 33 * Gesture(time,.6,.95,1.31,1.68),
+                WristL = -9 * stretch, WristR = 7 * stretchRight,
                 Hair = 1.8f * stretch,
                 Skirt = 1.0f * stretch * Sin(time * 4),
-                Blink = Math.Min(p.Blink, .16f)
+                Blink = Math.Max(p.Blink, .83f * Gesture(time, .62, .85, 1.14, 1.44))
             },
             ActionState.Bow => p with
             {
@@ -254,7 +259,7 @@ internal static class RigMotion
                 RightBend = -40 - 6 * bow,
                 Hair = 2.1f * bow,
                 Skirt = 0,
-                Blink = Math.Min(p.Blink, .18f)
+                Blink = Math.Max(p.Blink, .9f * bow)
             },
             ActionState.Treat => p with
             {
@@ -374,7 +379,7 @@ internal static class RigMotion
             FootR = action is ActionState.Sleep or ActionState.Sit or ActionState.Wake ? p.FootR : 0,
             Hair = 0,
             Skirt = 0,
-            TorsoFold = p.TorsoFold * .55f
+            TorsoFold = p.TorsoFold * .55f, WristL = p.WristL * .42f, WristR = p.WristR * .42f
         };
     }
 }
